@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Simulasi RBP BPR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chat-scroll::-webkit-scrollbar { width: 6px; }
+        .chat-scroll::-webkit-scrollbar-track { background: #f1f1f1; }
+        .chat-scroll::-webkit-scrollbar-thumb { background: #c7c7cc; border-radius: 10px; }
+        .bot-msg { background-color: #f3f4f6; color: #1f2937; border-bottom-left-radius: 0; }
+        .user-msg { background-color: #4f46e5; color: white; border-bottom-right-radius: 0; margin-left: auto; }
+        .menu-btn { display: block; width: 100%; text-align: left; padding: 10px 14px; margin-top: 6px; background-color: #e0e7ff; color: #4338ca; border-radius: 8px; font-size: 0.875rem; font-weight: 500; transition: all 0.2s; border: 1px solid #c7d2fe; cursor: pointer; }
+        .menu-btn:hover { background-color: #c7d2fe; color: #312e81; }
+        .typing-indicator span { display: inline-block; width: 6px; height: 6px; background-color: #9ca3af; border-radius: 50%; margin: 0 2px; animation: bounce 1.4s infinite ease-in-out both; }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white w-full max-w-2xl rounded-2xl shadow-xl border border-gray-200 flex flex-col h-[700px] overflow-hidden">
+        <header class="bg-indigo-600 p-4 flex items-center shadow-md z-10">
+            <div class="w-10 h-10 bg-white rounded-full flex items-center justify-center font-bold text-indigo-600 text-xl mr-3 shadow-inner">R</div>
+            <div>
+                <h1 class="text-white font-bold text-lg leading-tight">RBP Assistant Bot</h1>
+                <p class="text-indigo-200 text-xs">Aktif - Silakan pilih menu</p>
+            </div>
+        </header>
+
+        <div id="chat-box" class="flex-1 p-4 overflow-y-auto chat-scroll space-y-4 bg-slate-50"></div>
+        <div id="typing" class="hidden px-4 pb-2 bg-slate-50">
+            <div class="inline-block bg-gray-200 px-4 py-3 rounded-2xl rounded-bl-none text-sm">
+                <div class="typing-indicator flex items-center h-4"><span></span><span></span><span></span></div>
+            </div>
+        </div>
+        <div id="input-area" class="p-4 bg-white border-t border-gray-200 hidden">
+            <div class="flex items-center gap-2">
+                <input type="text" id="user-input" class="flex-1 bg-gray-100 border border-gray-300 rounded-lg px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all" placeholder="Ketik angka...">
+                <button onclick="handleSimulasiSend()" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-3 font-semibold transition-colors">Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const rbpData = {
+            ratios: {
+                'ROA': '<b>ROA</b>: Rank 1 (>=2%), Rank 2 (1.5-2%), Rank 3 (1-1.5%), Rank 4 (0.5-1%), Rank 5 (<0.5%)',
+                'BOPO': '<b>BOPO</b>: Rank 1 (<=85%), Rank 2 (85-90%), Rank 3 (90-95%), Rank 4 (95-100%), Rank 5 (>100%)',
+                'NIM': '<b>NIM</b>: Rank 1 (>=10%), Rank 2 (8-10%), Rank 3 (6-8%), Rank 4 (4-6%), Rank 5 (<4%)',
+                'KPMM': '<b>KPMM</b>: Rank 1 (>=15%), Rank 2 (13-15%), Rank 3 (12-13%), Rank 4 (8-12%), Rank 5 (<8%)',
+                'NPL_Neto': '<b>NPL Neto</b>: Rank 1 (<=5%), Rank 2 (5-8%), Rank 3 (8-11%), Rank 4 (11-14%), Rank 5 (>14%)',
+                'NPL_Gross': '<b>NPL Gross</b>: Rank 1 (<=10%), Rank 2 (10-12.5%), Rank 3 (12.5-15%), Rank 4 (15-20%), Rank 5 (>20%)',
+                'PPAP': '<b>PPAP</b>: Rank 1 (>=100%), Rank 2 (81-100%), Rank 3 (61-81%), Rank 4 (41-61%), Rank 5 (<41%)',
+                'LDR': '<b>LDR</b>: Rank 1 (<=90%), Rank 2 (90-94%), Rank 3 (94-98%), Rank 4 (98-100%), Rank 5 (>100%)',
+                'Cash_Ratio': '<b>Cash Ratio</b>: Rank 1 (>=20%), Rank 2 (15-20%), Rank 3 (12-15%), Rank 4 (8-12%), Rank 5 (<8%)',
+                'GCG': '<b>GCG</b>: Rank 1 (1), Rank 2 (2), Rank 3 (3), Rank 4 (4), Rank 5 (5)'
+            },
+            bobot: '<b>Bobot:</b> Rentabilitas (15%), Permodalan (30%), Profil Risiko (25%), GCG (30%)',
+            tarif: '<b>Tarif Premi:</b> Sangat Sehat (0.08%), Sehat (0.10%), Cukup Sehat (0.15%), Kurang Sehat (0.20%), Tidak Sehat (0.25%)'
+        };
+
+        const simRatios = [
+            { key: 'ROA', label: 'ROA (%)' }, { key: 'BOPO', label: 'BOPO (%)' }, { key: 'NIM', label: 'NIM (%)' },
+            { key: 'KPMM', label: 'KPMM (%)' }, { key: 'NPL_Neto', label: 'NPL Neto (%)' }, { key: 'NPL_Gross', label: 'NPL Gross (%)' },
+            { key: 'PPAP', label: 'PPAP (%)' }, { key: 'LDR', label: 'LDR (%)' }, { key: 'Cash_Ratio', label: 'Cash Ratio (%)' },
+            { key: 'GCG', label: 'Peringkat GCG (1-5)' }
+        ];
+
+        let botState = { mode: 'menu', simStep: 0, simData: {} };
+        const chatBox = document.getElementById('chat-box');
+        const userInput = document.getElementById('user-input');
+
+        userInput.addEventListener("keydown", function(event) { if (event.key === "Enter") handleSimulasiSend(); });
+        window.onload = () => showMainMenu();
+
+        function appendMessage(sender, htmlContent, isMenu = false) {
+            const div = document.createElement('div');
+            div.className = `${isMenu ? 'w-full' : 'max-w-[85%]'} rounded-2xl p-4 text-sm shadow-sm ${sender === 'user' ? 'user-msg' : 'bot-msg'}`;
+            div.innerHTML = htmlContent;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function showMainMenu() {
+            document.getElementById('input-area').classList.add('hidden');
+            const menuHtml = `
+                <button class="menu-btn" onclick="handleMenuClick('Info Bobot', 'bobot')">1. Informasi Bobot</button>
+                <button class="menu-btn" onclick="handleMenuClick('Info Tarif', 'tarif')">2. Info Tarif Premi</button>
+                <button class="menu-btn" onclick="handleMenuClick('Info Rasio', 'rasio_menu')">3. Batas Skoring Rasio</button>
+                <button class="menu-btn !bg-indigo-600 !text-white" onclick="startSimulasi()">🔥 Mulai Simulasi</button>
+            `;
+            appendMessage('bot', "Halo, silakan pilih menu:", true);
+            appendMessage('bot', menuHtml, true);
+        }
+
+        function handleMenuClick(text, action) {
+            appendMessage('user', text);
+            if(action === 'bobot') { appendMessage('bot', rbpData.bobot); setTimeout(showBack, 500); }
+            else if(action === 'tarif') { appendMessage('bot', rbpData.tarif); setTimeout(showBack, 500); }
+            else if(action === 'rasio_menu') { showRasioMenu(); }
+        }
+
+        function showRasioMenu() {
+            let btns = Object.keys(rbpData.ratios).map(r => `<button class="menu-btn" onclick="showRasio('${r}')">${r}</button>`).join('');
+            appendMessage('bot', "Pilih rasio:", true);
+            appendMessage('bot', btns + '<button class="menu-btn mt-2 !bg-gray-200" onclick="showMainMenu()">Kembali</button>', true);
+        }
+
+        function showRasio(r) { appendMessage('bot', rbpData.ratios[r]); setTimeout(showBack, 500); }
+        function showBack() { appendMessage('bot', `<button class="menu-btn" onclick="showMainMenu()">Kembali ke Menu</button>`, true); }
+
+        function startSimulasi() {
+            botState.mode = 'simulasi'; botState.simStep = 0; botState.simData = {};
+            document.getElementById('input-area').classList.remove('hidden');
+            appendMessage('bot', "Simulasi dimulai. Silakan ketik nilai indikator (gunakan titik untuk desimal).");
+            askNext();
+        }
+
+        function askNext() { appendMessage('bot', `Masukkan nilai <b>${simRatios[botState.simStep].label}</b>:`); }
+
+        function handleSimulasiSend() {
+            const input = document.getElementById('user-input');
+            const val = parseFloat(input.value.replace(',', '.'));
+            if(isNaN(val)) return;
+            
+            appendMessage('user', input.value);
+            botState.simData[simRatios[botState.simStep].key] = val;
+            input.value = '';
+            
+            botState.simStep++;
+            if(botState.simStep < 10) askNext();
+            else calculateFinalResult();
+        }
+
+        function getRank(ratio, val) {
+            if (ratio === 'ROA') return val >= 2 ? 1 : val >= 1.5 ? 2 : val >= 1 ? 3 : val >= 0.5 ? 4 : 5;
+            if (ratio === 'BOPO') return val <= 85 ? 1 : val <= 90 ? 2 : val <= 95 ? 3 : val <= 100 ? 4 : 5;
+            if (ratio === 'NIM') return val >= 10 ? 1 : val >= 8 ? 2 : val >= 6 ? 3 : val >= 4 ? 4 : 5;
+            if (ratio === 'KPMM') return val >= 15 ? 1 : val >= 13 ? 2 : val >= 12 ? 3 : val >= 8 ? 4 : 5;
+            if (ratio === 'NPL_Neto') return val <= 5 ? 1 : val <= 8 ? 2 : val <= 11 ? 3 : val <= 14 ? 4 : 5;
+            if (ratio === 'NPL_Gross') return val <= 10 ? 1 : val <= 12.5 ? 2 : val <= 15 ? 3 : val <= 20 ? 4 : 5;
+            if (ratio === 'PPAP') return val >= 100 ? 1 : val >= 81 ? 2 : val >= 61 ? 3 : val >= 41 ? 4 : 5;
+            if (ratio === 'LDR') return val <= 90 ? 1 : val <= 94 ? 2 : val <= 98 ? 3 : val <= 100 ? 4 : 5;
+            if (ratio === 'Cash_Ratio') return val >= 20 ? 1 : val >= 15 ? 2 : val >= 12 ? 3 : val >= 8 ? 4 : 5;
+            if (ratio === 'GCG') return val <= 1 ? 1 : val <= 2 ? 2 : val <= 3 ? 3 : val <= 4 ? 4 : 5;
+            return 5;
+        }
+
+        function calculateFinalResult() {
+            document.getElementById('input-area').classList.add('hidden');
+            const d = botState.simData;
+            
+            // Hitung Rank per indikator
+            const ranks = {
+                ROA: getRank('ROA', d.ROA), BOPO: getRank('BOPO', d.BOPO), NIM: getRank('NIM', d.NIM),
+                KPMM: getRank('KPMM', d.KPMM), NPL_Neto: getRank('NPL_Neto', d.NPL_Neto),
+                NPL_Gross: getRank('NPL_Gross', d.NPL_Gross), PPAP: getRank('PPAP', d.PPAP),
+                LDR: getRank('LDR', d.LDR), Cash_Ratio: getRank('Cash_Ratio', d.Cash_Ratio), GCG: getRank('GCG', d.GCG)
+            };
+
+            // Hitung Skor Akhir
+            const avgRentabilitas = (ranks.ROA + ranks.BOPO + ranks.NIM) / 3;
+            const avgPermodalan = ranks.KPMM;
+            const avgProfilRisiko = (ranks.NPL_Neto + ranks.NPL_Gross + ranks.PPAP + ranks.LDR + ranks.Cash_Ratio) / 5;
+            const avgGCG = ranks.GCG;
+            
+            const finalScore = (avgRentabilitas * 0.15) + (avgPermodalan * 0.30) + (avgProfilRisiko * 0.25) + (avgGCG * 0.30);
+            
+            // Tarif
+            let status = "", tarif = "";
+            if (finalScore <= 1.50) { status = "Sangat Sehat"; tarif = "0.08%"; }
+            else if (finalScore <= 2.50) { status = "Sehat"; tarif = "0.10%"; }
+            else if (finalScore <= 3.50) { status = "Cukup Sehat"; tarif = "0.15%"; }
+            else if (finalScore <= 4.50) { status = "Kurang Sehat"; tarif = "0.20%"; }
+            else { status = "Tidak Sehat"; tarif = "0.25%"; }
+
+            const res = `Simulasi Selesai!<br><br>
+                <b>Skor Akhir:</b> ${finalScore.toFixed(2)}<br>
+                <b>Status:</b> ${status}<br>
+                <b>Tarif Premi:</b> ${tarif}<br><br>
+                <button class="menu-btn !bg-indigo-600 !text-white" onclick="showMainMenu()">Kembali ke Menu</button>`;
+            
+            appendMessage('bot', res, true);
+        }
+    </script>
+</body>
+</html>
